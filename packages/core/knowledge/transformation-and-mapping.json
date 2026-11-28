@@ -1,0 +1,224 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "entries": [
+    {
+      "id": "cpi.mapping.message-mapping",
+      "domain": "message-mapping",
+      "title": "Message Mapping (.mmap), Operation Mapping & ID Mapping",
+      "summary": "Graphical XSD-based XML/multi-mapping (.mmap) using SAP's XI mapping runtime, plus Operation Mapping and ID Mapping. Read-only in cpi-saper-dev-mcp via mapping_describe.",
+      "keywords": ["message mapping", "mmap", "operation mapping", "id mapping", "xsd", "udf", "mappinguri", "mappingpath"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::MessageMapping",
+        "ctype::FlowstepVariant/cname::OperationMapping",
+        "ctype::FlowstepVariant/cname::IDMapper"
+      ],
+      "claims": [
+        {
+          "id": "mm-three-settings-required",
+          "statement": "Message Mapping and XSLT Mapping steps require all three settings: mappinguri (dir://mmap/... or dir://mapping/xslt/...), mappingpath (without extension), and mappingname. Missing mappinguri/mappingname passes deploy but fails every message with 'mappingClass is null'.",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant (docs/KNOWN_LIMITATIONS.md); use iflow_edit 'mapping' parameter."
+        },
+        {
+          "id": "mm-read-only-in-mcp",
+          "statement": "Message mappings (.mmap) can be read and diffed with mapping_describe / iflow_diff, but cannot be executed or edited locally because the mapping runtime is SAP-proprietary.",
+          "status": "documented_fact",
+          "basis": "docs/KNOWN_LIMITATIONS.md and packages/core/src/mapping.ts."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "mappinguri",
+          "requirement": "required",
+          "description": "Use iflow_edit 'mapping' option (e.g., mapping/orders.mmap) to populate mappinguri, mappingpath, and mappingname."
+        }
+      ],
+      "limitations": [
+        "Queue/context functions (removeContexts, splitByValue, collapseContexts) are displayed by name in mapping_describe without simulating queue evaluation."
+      ],
+      "examples": [
+        {
+          "title": "Insert a Message Mapping step",
+          "scenario": "Map source order XML to target IDoc XML using an existing .mmap file.",
+          "iflowEditOps": [
+            { "op": "insert_step", "after": "StartEvent_2", "type": "Message Mapping", "mapping": "mapping/OrderToIdoc.mmap" }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Creating Message Mapping",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/creating-message-mapping",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.mapping.xslt",
+      "domain": "xslt",
+      "title": "XSLT Mapping (1.0–3.0) & Local SaxonJS Testing",
+      "summary": "Transforms XML payloads natively using XSLT 1.0–3.0 stylesheets. Headers and exchange properties are accessible as xsl:param. Testable locally via xslt_run (SaxonJS 2.7.0).",
+      "keywords": ["xslt", "xsl", "saxon", "xslt_run", "xsl:param", "xml transformation", "stylesheet"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::XSLTMapping"
+      ],
+      "claims": [
+        {
+          "id": "xslt-headers-as-param",
+          "statement": "Headers and exchange properties declared as <xsl:param name=\"...\"/> are injected into XSLT Mapping steps by name.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration XSLT Mapping documentation.",
+          "docRef": {
+            "title": "Define XSLT Mapping",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-xslt-mapping",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "xslt-saxonjs-differences",
+          "statement": "Local xslt_run uses SaxonJS 2.7.0 (not Saxon for Java): Java extension functions (xmlns:x='java:...') and schema-aware XSLT (xsl:import-schema) are unavailable locally, and xsl:result-document outputs are dropped.",
+          "status": "measured_behavior",
+          "basis": "docs/KNOWN_LIMITATIONS.md and packages/core/src/xslt.ts."
+        },
+        {
+          "id": "xslt-over-groovy-xml",
+          "statement": "Prefer XSLT Mapping over Groovy XmlParser/XmlSlurper + MarkupBuilder for structural XML-to-XML transformations; it is declarative, testable locally with xslt_run, and standard.",
+          "status": "recommendation",
+          "basis": "Native-first CPI engineering policy."
+        },
+        {
+          "id": "xslt-3-json-streaming",
+          "statement": "XSLT 3.0 (v1.2) supports native json-to-xml/xml-to-json, maps, arrays, and streaming transformations for large XML payloads.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define XSLT Mapping."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "mappingSource",
+          "requirement": "required",
+          "description": "Set to 'mappingSrcIflow' for bundled .xsl files, or header/property source."
+        }
+      ],
+      "limitations": [
+        "Requires all three mappinguri, mappingpath, mappingname settings (handled automatically by iflow_edit 'mapping')."
+      ],
+      "examples": [
+        {
+          "title": "Insert an XSLT Mapping step",
+          "scenario": "Transform XML payload with src/main/resources/mapping/transform.xsl.",
+          "iflowEditOps": [
+            { "op": "insert_step", "after": "StartEvent_2", "type": "XSLT Mapping", "mapping": "mapping/transform.xsl" }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define XSLT Mapping",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-xslt-mapping",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.conversion.format-converters",
+      "domain": "json-xml-conversion",
+      "title": "Native Format Converters (JSON/XML, CSV/XML, EDI/XML, XML Modifier/Validator)",
+      "summary": "Built-in converters transform between JSON, CSV, EDI, and XML without custom Groovy scripts, enabling downstream native XPath, Router, Filter, Splitter, and XSLT/Message Mapping steps.",
+      "keywords": ["json", "xml", "csv", "edi", "converter", "json to xml", "xml to json", "validator", "xml modifier", "base64", "zip", "gzip"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::JsonToXmlConverter",
+        "ctype::FlowstepVariant/cname::XmlToJsonConverter",
+        "ctype::FlowstepVariant/cname::CsvToXmlConverter",
+        "ctype::FlowstepVariant/cname::XmlToCsvConverter",
+        "ctype::FlowstepVariant/cname::EDItoXMLConverter",
+        "ctype::FlowstepVariant/cname::XMLtoEDIConverter",
+        "ctype::FlowstepVariant/cname::EDIExtractor",
+        "ctype::FlowstepVariant/cname::EDIValidator",
+        "ctype::FlowstepVariant/cname::XmlValidator",
+        "ctype::FlowstepVariant/cname::XmlModifier",
+        "ctype::FlowstepVariant/cname::Base64 Encode",
+        "ctype::FlowstepVariant/cname::Base64 Decode",
+        "ctype::FlowstepVariant/cname::ZIP Compress",
+        "ctype::FlowstepVariant/cname::ZIP Decompress",
+        "ctype::FlowstepVariant/cname::GZIP Compress",
+        "ctype::FlowstepVariant/cname::GZIP Decompress"
+      ],
+      "claims": [
+        {
+          "id": "conv-json-root-needed",
+          "statement": "JSON to XML Converter can add a virtual root element (useRootElement / rootElementName) when converting JSON objects/arrays that lack a single top-level root key.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration JSON to XML Converter documentation.",
+          "docRef": {
+            "title": "Define JSON to XML Converter",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-json-to-xml-converter",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "conv-xml-to-json-array-caveat",
+          "statement": "XML to JSON Converter collapses single-element repeating XML tags into a JSON object instead of a 1-element JSON array unless streaming/XML-Schema-driven array hints are configured.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration XML to JSON Converter documentation.",
+          "docRef": {
+            "title": "Define XML to JSON Converter",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-xml-to-json-converter",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "conv-native-before-groovy",
+          "statement": "Use native JSON/CSV/EDI converters + XSLT/Message Mapping instead of Groovy JsonSlurper/JsonOutput whenever the target schema is XML or standard JSON.",
+          "status": "recommendation",
+          "basis": "Native-first CPI engineering policy."
+        },
+        {
+          "id": "conv-json-to-xml-root-rules",
+          "statement": "JSON to XML Converter requires a single-member root JSON object (cannot start with an array [...] or @attr—wrap arrays with {\"root\": ${body}} first); @attr members must precede non-attribute children, '@attr': null throws JsonXmlException/NullPointerException, and JSON keys must be valid XML NCNames.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: JSON to XML Converter."
+        },
+        {
+          "id": "conv-xml-to-json-limits",
+          "statement": "XML to JSON Converter serializes all values as JSON strings (no primitive number/boolean types), ignores XML comments/DTDs/processing instructions, and in streaming mode produces duplicate JSON keys if same-named sibling elements are interleaved by another tag.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: XML to JSON Converter."
+        },
+        {
+          "id": "conv-xml-validator-rules",
+          "statement": "XML Validator supports XSD 1.0 and 1.1 with maxOccurs < 5000 (or 'unbounded'), and writes validation errors to ${property.SAP_XmlValidationResult} when 'Prevent Exception on Failure' is enabled.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define XML Validator."
+        },
+        {
+          "id": "conv-xml-modifier-and-charset",
+          "statement": "XML Modifier strips external DTDs, XML declarations, and invalid XML 1.0/1.1 characters; CamelCharsetName header overrides the property (default UTF-8), so avoid direct binary-to-string conversion on XML with non-UTF-8 declarations.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: XML Modifier & Character Encoding."
+        }
+      ],
+      "configRequirements": [],
+      "limitations": [
+        "Message Digest cannot immediately follow XML to JSON Converter (JSON is refused by XML-only steps)."
+      ],
+      "examples": [
+        {
+          "title": "Convert inbound JSON to XML",
+          "scenario": "Convert JSON payload so XPath Router and XSLT Mapping can process it.",
+          "iflowEditOps": [
+            { "op": "insert_step", "after": "StartEvent_2", "type": "JSON to XML Converter", "name": "JSON to XML" }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Converters in Cloud Integration",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/converters",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    }
+  ]
+}

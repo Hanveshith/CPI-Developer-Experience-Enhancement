@@ -22,3 +22,6 @@ export * from './params.js';
 export * from './tenant/runtime-data.js';
 export * from './tenant/jms.js';
 export * from './schedule.js';
+export * from './knowledge.js';
+export * from './preview/inspector.js';
+export * from './editor/session.js';

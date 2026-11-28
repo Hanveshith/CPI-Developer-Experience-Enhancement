@@ -1,0 +1,286 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "entries": [
+    {
+      "id": "cpi.adapters.step-compatibility",
+      "domain": "adapters",
+      "title": "Receiver & Sender Step Compatibility (Request Reply, Send, Content Enricher, Poll Enrich)",
+      "summary": "SAP CPI enforces strict pairings between communication steps and adapters: Send only accepts one-way asynchronous/file/messaging adapters, Request Reply accepts synchronous/REST/SOAP/OData/JDBC adapters, and Content Enricher accepts only OData V2/V4, SOAP 1.x, and SuccessFactors.",
+      "keywords": ["request reply", "send", "content enricher", "poll enrich", "adapter", "compatibility", "externalcall"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::ExternalCall",
+        "ctype::FlowstepVariant/cname::Send",
+        "ctype::FlowstepVariant/cname::contentEnricherWithLookup",
+        "ctype::FlowstepVariant/cname::PollEnrich"
+      ],
+      "claims": [
+        {
+          "id": "adp-send-one-way",
+          "statement": "Send supports only AS2, AMQP, FTP, JMS, Mail, and SFTP. Using HTTP, OData V2/V4, SOAP 1.x, IDoc, RFC, JDBC, or REST adapters on Send is refused ('not supported for the adapter').",
+          "status": "measured_behavior",
+          "basis": "Measured with SAP model check across all catalog receiver adapters (packages/core/src/iflow/adapter-fit.ts)."
+        },
+        {
+          "id": "adp-request-reply-sync",
+          "statement": "Request Reply (ExternalCall) supports HTTP, OData V2/V4, SOAP 1.x, IDoc, RFC, JDBC, AS2, AdobeSign, AdvancedEventMesh, AI, Amazon*, and Anaplan, and refuses AMQP, FTP, JMS, Mail, and SFTP.",
+          "status": "measured_behavior",
+          "basis": "Measured with SAP model check across all catalog receiver adapters (packages/core/src/iflow/adapter-fit.ts)."
+        },
+        {
+          "id": "adp-content-enricher-direction",
+          "statement": "Content Enricher supports only OData V2/V4, SOAP 1.x, and SuccessFactors, and its messageFlow arrow must point from the Receiver participant INTO the Content Enricher step.",
+          "status": "measured_behavior",
+          "basis": "Measured in adapter-fit.ts and validate.ts (ADAPTER_INTO_STEP)."
+        },
+        {
+          "id": "adp-content-enricher-aggregation",
+          "statement": "Use Content Enricher's 'Enrich' aggregation algorithm (matching key elements) rather than 'Combine' for structured master-data lookups, and batch-fetch lookups instead of placing Content Enricher inside a per-item loop.",
+          "status": "recommendation",
+          "basis": "SAP Help Portal: Define Content Enricher & CPI performance guidelines."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "adapter",
+          "requirement": "required",
+          "description": "Every Request Reply, Send, Content Enricher, and Poll Enrich step requires an attached adapter via add_adapter."
+        }
+      ],
+      "limitations": [
+        "Adapters missing from cpi-catalog.json (e.g., Kafka, XI, ProcessDirect receiver) cannot be added via add_adapter and must be added in SAP Designer."
+      ],
+      "examples": [
+        {
+          "title": "Call an external HTTP service with Request Reply",
+          "scenario": "Insert Request Reply and attach an HTTP receiver adapter.",
+          "iflowEditOps": [
+            { "op": "insert_step", "after": "StartEvent_2", "type": "Request Reply", "name": "Call Backend" },
+            {
+              "op": "add_adapter",
+              "step": "Call Backend",
+              "type": "HTTP",
+              "settings": { "httpAddressWithoutQuery": "https://api.example.com/v1/orders", "httpMethod": "POST", "authenticationMethod": "None" }
+            }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define External Call (Request Reply / Send / Content Enricher)",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-external-call",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.adapters.http-and-https",
+      "domain": "adapters",
+      "title": "HTTPS Sender & HTTP Receiver Adapters",
+      "summary": "HTTPS Sender exposes an iFlow endpoint over HTTPS; HTTP Receiver calls external HTTP/REST endpoints via Request Reply.",
+      "keywords": ["http", "https", "rest", "endpoint", "authentication", "senderAuthType", "authenticationMethod"],
+      "catalogKeys": [
+        "ctype::AdapterVariant/cname::sap:HTTPS/tp::HTTPS/mp::None/direction::Sender",
+        "ctype::AdapterVariant/cname::sap:HTTP/tp::HTTP/mp::None/direction::Receiver"
+      ],
+      "claims": [
+        {
+          "id": "http-sender-auth",
+          "statement": "HTTPS Sender senderAuthType accepts 'RoleBased' or 'ClientCertificate'. Values such as 'None' or 'Basic' are refused at deploy.",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant and enforced in packages/core/src/iflow/validate.ts (SENDER_AUTH)."
+        },
+        {
+          "id": "http-receiver-auth-case",
+          "statement": "HTTP Receiver authenticationMethod is case-sensitive and must match Designer casing (e.g., 'None', 'Basic', 'Client Certificate', 'OAuth2 Client Credentials').",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant ('none' refused) and enforced in validate.ts (HTTP_RECEIVER_AUTH)."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "urlPath",
+          "requirement": "required",
+          "description": "Relative endpoint path on HTTPS Sender (e.g., /orders/inbound)."
+        },
+        {
+          "settingKey": "httpAddressWithoutQuery",
+          "requirement": "required",
+          "description": "Target URL without query string on HTTP Receiver."
+        }
+      ],
+      "limitations": [
+        "New deployed HTTP endpoints may take several seconds to appear in ServiceEndpoints API; cpi_endpoints falls back to sender adapter urlPath."
+      ],
+      "examples": [],
+      "docRefs": [
+        {
+          "title": "HTTP Receiver Adapter & HTTPS Sender Adapter",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/http-receiver-adapter",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.adapters.odata",
+      "domain": "adapters",
+      "title": "OData V2/V4 Receiver & OData V2 Sender Adapters",
+      "summary": "OData adapters connect SAP CPI to SAP S/4HANA, SAP Gateway, and OData V2/V4 APIs via Request Reply, Content Enricher, or OData Sender.",
+      "keywords": ["odata", "odata v2", "odata v4", "hciodata", "s4hana", "edmx", "query", "$batch", "etag", "if-match", "412", "428"],
+      "catalogKeys": [
+        "ctype::AdapterVariant/cname::sap:HCIOData/tp::HTTP/mp::OData V2/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:HCIOData/tp::HTTP/mp::OData V4/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:ODataSender/tp::HTTP/mp::OData V2/direction::Sender"
+      ],
+      "claims": [
+        {
+          "id": "odata-request-reply-or-enricher",
+          "statement": "OData V2 and V4 Receiver adapters are supported on Request Reply and Content Enricher, and are refused on Send.",
+          "status": "measured_behavior",
+          "basis": "Measured in packages/core/src/iflow/adapter-fit.ts."
+        },
+        {
+          "id": "odata-select-filter-recommendation",
+          "statement": "Always use $select and $filter query options on OData Receiver GET calls rather than fetching entire entities and filtering in Groovy.",
+          "status": "recommendation",
+          "basis": "SAP CPI performance best practice to minimize payload size and backend load."
+        },
+        {
+          "id": "odata-v2-batch-changesets",
+          "statement": "OData V2 Receiver Batch Processing (operation='Batch', enableBatchProcessing='true') bundles multiple CUD operations into one HTTP $batch call using <batchParts><batchChangeSet><batchChangeSetPart>...</batchChangeSetPart></batchChangeSet></batchParts>; each <batchChangeSet> is atomic, so independent operations that must not roll each other back should use separate <batchChangeSet> elements.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration OData V2 Receiver Adapter & OData V2 $batch specification.",
+          "docRef": {
+            "title": "OData Receiver Adapter",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/odata-receiver-adapter",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "odata-etag-if-match-retry",
+          "statement": "For S/4HANA optimistic concurrency (ETags), fetch current ETags via Query(GET) (with $expand where applicable) before PATCH/PUT/DELETE, pass the exact ETag in If-Match (avoid If-Match: * in production), and handle HTTP 412 (Precondition Failed) / 428 (Precondition Required) via an Exception Subprocess + Looping Process Call that re-fetches fresh ETags before retrying.",
+          "status": "recommendation",
+          "basis": "SAP S/4HANA OData optimistic locking behavior: updating a header entity (e.g., Batch) can invalidate derived ETags on related entities (e.g., BatchCharcValue) in subsequent changesets."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "address",
+          "requirement": "required",
+          "description": "OData service root URL."
+        },
+        {
+          "settingKey": "resourcePath",
+          "requirement": "conditional",
+          "description": "OData entity set or function import path (required for Query/Create/Patch/Delete; leave empty for operation='Batch' where URIs are inside <batchChangeSetPart>)."
+        },
+        {
+          "settingKey": "whitelistRequestHeaders",
+          "requirement": "recommended",
+          "description": "Include If-Match when propagating ETag headers to OData Receiver operations."
+        }
+      ],
+      "limitations": [
+        "Because 'OData' matches both OData V2 and OData V4 in templates_list, pass the full catalog key when adding via iflow_edit add_adapter."
+      ],
+      "examples": [],
+      "docRefs": [
+        {
+          "title": "OData Receiver Adapter",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/odata-receiver-adapter",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.adapters.messaging-and-file",
+      "domain": "adapters",
+      "title": "Messaging, File & B2B Adapters (SFTP, FTP, JMS, AMQP, Mail, AS2, ProcessDirect)",
+      "summary": "One-way transport and internal decoupling adapters: ProcessDirect for cross-iFlow calls on the same tenant, JMS for persistent async queues, SFTP/FTP for file transfer, AMQP/Mail/AS2 for messaging.",
+      "keywords": ["sftp", "ftp", "jms", "amqp", "mail", "imap", "smtp", "as2", "processdirect", "queue"],
+      "catalogKeys": [
+        "ctype::AdapterVariant/cname::ProcessDirect/vendor::SAP/tp::Not Applicable/mp::Not Applicable/direction::Sender",
+        "ctype::AdapterVariant/cname::sap:JMS/tp::Not Applicable/mp::Not Applicable/direction::Sender",
+        "ctype::AdapterVariant/cname::sap:JMS/tp::Not Applicable/mp::Not Applicable/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:SFTP/tp::SFTP/mp::File/direction::Sender",
+        "ctype::AdapterVariant/cname::sap:SFTP/tp::SFTP/mp::File/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:FTP/tp::FTP/mp::File/direction::Sender",
+        "ctype::AdapterVariant/cname::sap:FTP/tp::FTP/mp::File/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:AMQP/tp::TCP/mp::AMQP1.0/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:AMQP/tp::WS/mp::AMQP1.0/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:Mail/tp::IMAP/mp::Not Applicable/direction::Sender",
+        "ctype::AdapterVariant/cname::sap:Mail/tp::SMTP/mp::None/direction::Receiver",
+        "ctype::AdapterVariant/cname::AS2/tp::HTTP/mp::AS2/direction::Sender",
+        "ctype::AdapterVariant/cname::AS2/tp::HTTP/mp::AS2/direction::Receiver"
+      ],
+      "claims": [
+        {
+          "id": "msg-send-step-only",
+          "statement": "SFTP, FTP, JMS, AMQP, and Mail Receiver adapters must be connected to a Send step (or End Message), not Request Reply.",
+          "status": "measured_behavior",
+          "basis": "Measured in packages/core/src/iflow/adapter-fit.ts."
+        },
+        {
+          "id": "msg-processdirect-catalog-gap",
+          "statement": "The bundled catalog contains ProcessDirect Sender, while ProcessDirect Receiver is not in the catalog.",
+          "status": "measured_behavior",
+          "basis": "Verified in packages/core/catalog/cpi-catalog.json and docs/KNOWN_LIMITATIONS.md."
+        }
+      ],
+      "configRequirements": [],
+      "limitations": [
+        "Sender AMQP is not in the bundled catalog; add in SAP Designer if needed."
+      ],
+      "examples": [],
+      "docRefs": [
+        {
+          "title": "JMS Adapter / SFTP Adapter / ProcessDirect Adapter",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/adapters",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.adapters.enterprise-and-partner",
+      "domain": "adapters",
+      "title": "SAP Enterprise & Partner Adapters (SOAP, IDoc, RFC, JDBC, Event Mesh, Cloud)",
+      "summary": "Enterprise protocol adapters for SAP backends (SOAP 1.x, IDoc, RFC, JDBC, Advanced Event Mesh) and partner REST adapters (AdobeSign, Anaplan, Amazon DynamoDB/EventBridge/Kinesis, AI).",
+      "keywords": ["soap", "idoc", "rfc", "jdbc", "advanced event mesh", "adobesign", "anaplan", "amazon", "ai"],
+      "catalogKeys": [
+        "ctype::AdapterVariant/cname::sap:SOAP/tp::HTTP/mp::SOAP 1.x/direction::Sender",
+        "ctype::AdapterVariant/cname::sap:SOAP/tp::HTTP/mp::SOAP 1.x/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:IDOC/tp::HTTP/mp::IDoc SOAP/direction::Sender",
+        "ctype::AdapterVariant/cname::sap:IDOC/tp::HTTP/mp::IDoc SOAP/direction::Receiver",
+        "ctype::AdapterVariant/cname::sap:RFC/tp::RFC/mp::Synchronous RFC/direction::Receiver",
+        "ctype::AdapterVariant/cname::JDBC/vendor::SAP/tp::JDBC/mp::JDBC/direction::Receiver",
+        "ctype::AdapterVariant/cname::AdvancedEventMesh/vendor::SAP/tp::TCP/mp::SMF/direction::Receiver",
+        "ctype::AdapterVariant/cname::AdobeSign/vendor::rojoconsultancy.com/tp::HTTPS/mp::REST/direction::Receiver",
+        "ctype::AdapterVariant/cname::AI/vendor::rojoconsultancy.com/tp::HTTPS/mp::Custom-Claude-REST/direction::Receiver",
+        "ctype::AdapterVariant/cname::AmazonDynamoDB/vendor::rojoconsultancy.com/tp::HTTPS/mp::REST/direction::Receiver",
+        "ctype::AdapterVariant/cname::AmazonEventBridge/vendor::rojoconsultancy.com/tp::HTTPS/mp::EventBridge/direction::Receiver",
+        "ctype::AdapterVariant/cname::AmazonKinesis/vendor::rojoconsultancy.com/tp::HTTPS/mp::DataStreams/direction::Receiver",
+        "ctype::AdapterVariant/cname::Anaplan/vendor::rojoconsultancy.com/tp::HTTPS/mp::REST/direction::Receiver"
+      ],
+      "claims": [
+        {
+          "id": "ent-request-reply-required",
+          "statement": "SOAP 1.x, IDoc, RFC, JDBC, AdvancedEventMesh, AdobeSign, AI, Amazon*, and Anaplan Receiver adapters require Request Reply (and SOAP 1.x also works with Content Enricher).",
+          "status": "measured_behavior",
+          "basis": "Measured in packages/core/src/iflow/adapter-fit.ts."
+        }
+      ],
+      "configRequirements": [],
+      "limitations": [
+        "XI, Kafka, and SuccessFactors adapters are not in cpi-catalog.json."
+      ],
+      "examples": [],
+      "docRefs": [
+        {
+          "title": "SOAP, IDoc, RFC & JDBC Adapters",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/adapters",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    }
+  ]
+}

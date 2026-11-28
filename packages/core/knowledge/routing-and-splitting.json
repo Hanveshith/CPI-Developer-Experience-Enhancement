@@ -1,0 +1,245 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "entries": [
+    {
+      "id": "cpi.routing.router-and-filter",
+      "domain": "router-and-filter",
+      "title": "Router (ExclusiveGateway) & Filter Steps",
+      "summary": "Router branches message execution using XPath (XML) or Camel Simple (NonXML) conditions with one mandatory default route. Filter extracts a single node, nodelist, or scalar value from an XML payload via XPath.",
+      "keywords": ["router", "exclusivegateway", "route", "filter", "xpath", "simple", "condition", "wrapContent", "xpathType"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::ExclusiveGateway",
+        "ctype::FlowstepVariant/cname::GatewayRoute",
+        "ctype::FlowstepVariant/cname::Filter"
+      ],
+      "claims": [
+        {
+          "id": "rf-simple-equals-single",
+          "statement": "Camel Simple route conditions in SAP CPI must use single '=' for equality (e.g., ${header.region} = 'EU'). Using '==' is refused at deploy.",
+          "status": "measured_behavior",
+          "basis": "Reported by tester and checked in packages/core/src/iflow/validate.ts."
+        },
+        {
+          "id": "rf-filter-wrapcontent",
+          "statement": "Filter stores its XPath expression in 'wrapContent', while 'xpathType' only specifies the return type (Boolean, Integer, Node, Nodelist, String). Putting XPath in xpathType fails deploy.",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant (docs/KNOWN_LIMITATIONS.md) and enforced in batch.ts / validate.ts."
+        },
+        {
+          "id": "rf-filter-nodelist-multiroot",
+          "statement": "Filter with xpathType='Nodelist' can produce multiple root XML elements; subsequent XML steps (XSLT, XML parsers) will fail with 'Illegal to have multiple roots' unless wrapped in a root tag (e.g., via Content Modifier).",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant (docs/KNOWN_LIMITATIONS.md)."
+        },
+        {
+          "id": "rf-router-no-mixed-conditions",
+          "statement": "Router branches must not mix XML (XPath) and Non-XML (Simple) conditions in the same Router step; mixed condition types fail evaluation at runtime.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Router."
+        },
+        {
+          "id": "rf-router-throw-exception-default",
+          "statement": "When 'Throw Exception' is enabled on a Router, its default route must end with a Terminate Message event.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Router."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "expressionType",
+          "requirement": "required",
+          "description": "Route condition language on GatewayRoute: 'XML' (XPath) or 'NonXML' (Camel Simple)."
+        },
+        {
+          "settingKey": "wrapContent",
+          "requirement": "required",
+          "description": "XPath expression for Filter (pass via 'expression' in iflow_edit).",
+          "commonMistake": "Passing the XPath in xpathType instead of wrapContent."
+        }
+      ],
+      "limitations": [
+        "Every Router requires exactly one default route without a condition."
+      ],
+      "examples": [
+        {
+          "title": "Add a Camel Simple Router",
+          "scenario": "Route EU orders to a dedicated branch, others to default.",
+          "iflowEditOps": [
+            {
+              "op": "add_router",
+              "after": "StartEvent_2",
+              "expressionType": "NonXML",
+              "routes": [
+                { "name": "Default" },
+                { "name": "EU", "condition": "${header.region} = 'EU'" }
+              ]
+            }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define Router & Define Filter",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-router",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.splitting.splitter-gather-aggregator",
+      "domain": "splitter-and-gather",
+      "title": "Splitters (General, Iterating, IDoc, Zip, PKCS#7), Gather & Aggregator",
+      "summary": "Splitters break composite payloads into individual chunks for per-item processing; Gather recombines split branches after processing; Aggregator collects correlated asynchronous messages over time.",
+      "keywords": ["splitter", "general splitter", "iterating splitter", "idoc splitter", "zip splitter", "gather", "aggregator", "xpath", "split"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::GeneralSplitter",
+        "ctype::FlowstepVariant/cname::Camel",
+        "ctype::FlowstepVariant/cname::IDoc",
+        "ctype::FlowstepVariant/cname::ZipSplitter",
+        "ctype::FlowstepVariant/cname::PKCS#7/CMS Signature-Content Splitter",
+        "ctype::FlowstepVariant/cname::Gather",
+        "ctype::FlowstepVariant/cname::Aggregator"
+      ],
+      "claims": [
+        {
+          "id": "sg-general-vs-iterating",
+          "statement": "General Splitter preserves the enclosing XML root/envelope around each split item, whereas Iterating Splitter (cname::Camel) emits only the matched element without the enclosing wrapper.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Splitter documentation.",
+          "docRef": {
+            "title": "Define Splitter",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-splitter",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "sg-split-expr-required",
+          "statement": "GeneralSplitter and Iterating Splitter require a non-empty splitExprValue (XPath or Line Break), otherwise deploy fails.",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant and enforced in packages/core/src/iflow/validate.ts (REQUIRED)."
+        },
+        {
+          "id": "sg-gather-after-split",
+          "statement": "Pair Splitter with Gather when downstream processing requires a single combined payload before responding or sending.",
+          "status": "recommendation",
+          "basis": "SAP CPI standard Split-and-Gather enterprise integration pattern."
+        },
+        {
+          "id": "sg-stop-on-exception",
+          "statement": "Leaving 'Stop on Exception' enabled on a Splitter rolls back the entire batch when any single split item fails; for independent/partial-success item processing, disable 'Stop on Exception' and handle item errors inside a Local Integration Process.",
+          "status": "recommendation",
+          "basis": "SAP Cloud Integration Design Guidelines: Handle Errors Gracefully."
+        },
+        {
+          "id": "sg-grouping-streaming",
+          "statement": "Enable streaming and tune Splitter Grouping size on large bulk XMLs to avoid OutOfMemoryError from holding too many DOM trees in memory.",
+          "status": "recommendation",
+          "basis": "SAP CPI performance and memory boundary guidelines."
+        },
+        {
+          "id": "sg-xpath-restrictions",
+          "statement": "General/Iterating Splitter cannot split by element values (e.g., /list/item=0001) and XPath disallows '| + * > < >= <= [ ] @'; if XPath matches 0 elements, the iFlow ends with Completed and no output.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Splitter."
+        },
+        {
+          "id": "sg-general-splitter-trailing-siblings",
+          "statement": "General Splitter drops sibling elements that appear after the split point on the same hierarchy level; use Iterating Splitter or move/re-wrap trailing context before splitting.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: General Splitter."
+        },
+        {
+          "id": "sg-parallel-timeout-silent-truncation",
+          "statement": "When Splitter Parallel Processing times out, processing stops without throwing an exception and forwards only the completed chunks to Gather; size timeouts conservatively and validate item counts.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Splitter."
+        },
+        {
+          "id": "sg-edi-gather-incompatible",
+          "statement": "EDI Splitter cannot be combined with Gather, Join, or Aggregator, and Gather does not aggregate headers or exchange properties (only payloads).",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: EDI Splitter & Gather."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "splitExprValue",
+          "requirement": "required",
+          "description": "XPath expression selecting repeating elements (when splitType is XPath)."
+        }
+      ],
+      "limitations": [
+        "Enable streaming on large XML payloads to avoid excessive memory usage."
+      ],
+      "examples": [
+        {
+          "title": "Split Orders XML and Gather results",
+          "scenario": "Split /Orders/Order, call an external service, and gather responses.",
+          "iflowEditOps": [
+            { "op": "insert_step", "after": "StartEvent_2", "type": "General Splitter", "settings": { "splitExprValue": "/Orders/Order" } },
+            { "op": "insert_step", "after": "General Splitter", "type": "Gather" }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define Splitter & Define Gather",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-splitter",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.routing.multicast-and-join",
+      "domain": "multicast",
+      "title": "Parallel & Sequential Multicast with Join",
+      "summary": "Multicast sends copies of the same message to multiple branches either concurrently (Parallel Multicast) or in deterministic sequence (Sequential Multicast), optionally converging at a Join gateway before Gather.",
+      "keywords": ["multicast", "parallel multicast", "sequential multicast", "join", "branch", "gather"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::Multicast",
+        "ctype::FlowstepVariant/cname::SequentialMulticast",
+        "ctype::FlowstepVariant/cname::Join"
+      ],
+      "claims": [
+        {
+          "id": "mc-join-plus-gather",
+          "statement": "Join merges control flow from Multicast branches but does not merge message payloads; place a Gather step after Join to combine branch payloads.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Join and Gather documentation and README/iflow_edit design.",
+          "docRef": {
+            "title": "Define Multicast",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-multicast",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "mc-sequential-for-shared-state",
+          "statement": "Prefer Sequential Multicast when branches update shared exchange properties or call rate-limited targets in a required order.",
+          "status": "recommendation",
+          "basis": "Prevents race conditions on shared exchange properties and predictable ordering."
+        }
+      ],
+      "configRequirements": [],
+      "limitations": [
+        "remove_gateway requires all multicast branches to have no remaining steps."
+      ],
+      "examples": [
+        {
+          "title": "Add a Parallel Multicast with Join and Gather",
+          "scenario": "Send a copy to two branches and merge results.",
+          "iflowEditOps": [
+            { "op": "add_multicast", "after": "StartEvent_2", "kind": "parallel", "branches": ["Branch A", "Branch B"], "join": true }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define Multicast",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-multicast",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    }
+  ]
+}

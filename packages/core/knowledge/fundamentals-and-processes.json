@@ -1,0 +1,442 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "entries": [
+    {
+      "id": "cpi.fundamentals.integration-flow",
+      "domain": "fundamentals",
+      "title": "Integration Flow Architecture & Participants",
+      "summary": "An SAP CPI Integration Flow (iFlow) is a BPMN 2.0 model containing a Collaboration (Sender/Receiver participants and MessageFlows/adapters) and one or more Processes (IntegrationProcess, LocalIntegrationProcess).",
+      "keywords": ["iflow", "bpmn", "collaboration", "participant", "sender", "receiver", "integration process", "start", "end", "timer"],
+      "catalogKeys": [
+        "participant::IntegrationProcess",
+        "participant::EndpointSender",
+        "participant::EndpointRecevier",
+        "ctype::FlowElementVariant/cname::IntegrationProcess",
+        "ctype::FlowstepVariant/cname::StartEvent",
+        "ctype::FlowstepVariant/cname::MessageStartEvent",
+        "ctype::FlowstepVariant/cname::intermediatetimer",
+        "ctype::FlowstepVariant/cname::EndEvent",
+        "ctype::FlowstepVariant/cname::MessageEndEvent",
+        "ctype::FlowstepVariant/cname::TerminateEndEvent",
+        "ctype::FlowstepVariant/cname::EscalationEndEvent"
+      ],
+      "claims": [
+        {
+          "id": "fund-allowed-headers-pipe",
+          "statement": "allowedHeaderList in Integration Flow settings must separate header names with '|' (pipe). Using commas causes all listed headers to be silently dropped at runtime.",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant and enforced as a warning in packages/core/src/iflow/validate.ts (ALLOWED_HEADERS)."
+        },
+        {
+          "id": "fund-receiver-no-spaces",
+          "statement": "Receiver participant names containing whitespace are refused by Cloud Integration at deploy time.",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant (docs/KNOWN_LIMITATIONS.md) and checked in validate.ts."
+        },
+        {
+          "id": "fund-timer-externalized-table",
+          "statement": "Timer Start (intermediatetimer) schedule configuration requires the full scheduleKey table (e.g., simple.repeat, simple.every, Quartz cron fields, timeZone) rather than a bare cron string.",
+          "status": "measured_behavior",
+          "basis": "Measured against SAP model check (docs/KNOWN_LIMITATIONS.md); set_start externalizes scheduleKey into parameters.prop as custom:schedule."
+        },
+        {
+          "id": "fund-one-main-process",
+          "statement": "Every iFlow has a main IntegrationProcess pool; externalized parameters use {{parameterName}} syntax resolved from parameters.prop at runtime.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Designer BPMN model and externalization specification.",
+          "docRef": {
+            "title": "Designing and Managing Integration Flows",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/designing-and-managing-integration-flows",
+            "section": "Integration Flow Elements",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "fund-multiple-outgoing-sequence-flows",
+          "statement": "Modeling multiple outgoing sequence flows directly from a regular step executes branches sequentially in random order while mutating the same message; use Multicast (Parallel or Sequential) instead.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Defining Integration Flow Steps."
+        },
+        {
+          "id": "fund-escalation-end-behavior",
+          "statement": "An Escalation End Event inside an asynchronous Local Integration Process lets the calling process continue (Completed); inside a synchronous flow or Exception Subprocess it stops processing and marks the message Escalated (HTTP 500).",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Events."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "allowedHeaderList",
+          "requirement": "conditional",
+          "description": "Pipe-separated ('|') list of HTTP/adapter headers allowed to enter the integration flow.",
+          "commonMistake": "Separating header names with commas instead of '|'."
+        }
+      ],
+      "limitations": [
+        "iflow_edit layoutStraight refuses processes with branches or multiple start events; use layoutAround on branched processes."
+      ],
+      "examples": [
+        {
+          "title": "Configure a recurring timer start every 15 minutes",
+          "scenario": "Schedule an iFlow to poll every 15 minutes in Europe/Berlin.",
+          "iflowEditOps": [
+            {
+              "op": "set_start",
+              "kind": "timer",
+              "schedule": { "every": 15, "unit": "minutes", "timeZone": "Europe/Berlin" }
+            }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Designing and Managing Integration Flows",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/designing-and-managing-integration-flows",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.message-processing.exchange-and-persist",
+      "domain": "message-processing",
+      "title": "Message Exchange, Persistence & MIME Multipart",
+      "summary": "CPI processes messages as an Apache Camel Exchange containing a mutable Body, Headers, Exchange Properties, and Attachments. Persist stores payloads to the Message Store; MIME steps encode/decode multipart payloads.",
+      "keywords": ["exchange", "body", "persist", "mime", "multipart", "attachment", "message store", "mpl"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::Persist",
+        "ctype::FlowstepVariant/cname::MIME Multipart Message Decode",
+        "ctype::FlowstepVariant/cname::MIME Multipart Message Encode"
+      ],
+      "claims": [
+        {
+          "id": "mp-persist-mpl",
+          "statement": "The Persist step writes the current message body and headers to the tenant's Message Store keyed by the Message Processing Log (MPL) ID.",
+          "status": "measured_behavior",
+          "basis": "Measured via cpi_message_store (docs/KNOWN_LIMITATIONS.md)."
+        },
+        {
+          "id": "mp-streaming-preference",
+          "statement": "Avoid unnecessary body materialization (e.g., loading multi-megabyte payloads into String in Groovy) when native streaming steps or XSLT can process the payload directly.",
+          "status": "recommendation",
+          "basis": "SAP CPI memory management best practice for worker node stability."
+        },
+        {
+          "id": "mp-transaction-handling",
+          "statement": "Set transactionalHandling ('Not Required', 'Required for JDBC', or 'Required for JMS') explicitly per process; avoid mixing JDBC and JMS in the same transaction, and scope DB transactions inside Local Integration Processes to keep them short.",
+          "status": "recommendation",
+          "basis": "SAP Help Portal: Integration Flow Development & Design Guidelines."
+        },
+        {
+          "id": "mp-mpl-attachment-quota",
+          "statement": "MPL attachments are subject to a 1 GB/24h circuit breaker (Neo) and BTP Object Store quotas (Cloud Foundry); never log full payloads as MPL attachments in production flows.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Message Processing Log & Persist."
+        },
+        {
+          "id": "mp-persist-limits",
+          "statement": "Persist stores payloads for up to 30 days (32 GB DB limit) and cannot be read back within the same iFlow execution; in Cloud Foundry, Step ID must not contain personal data.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Persist Messages."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "stepid",
+          "requirement": "recommended",
+          "description": "Unique step identifier for locating persisted entries in the Message Store."
+        }
+      ],
+      "limitations": [
+        "Persist writes asynchronously to the tenant database and increases database storage consumption if left active in high-volume flows."
+      ],
+      "examples": [
+        {
+          "title": "Insert a Persist step for payload auditing",
+          "scenario": "Capture message state after a transformation step.",
+          "iflowEditOps": [
+            { "op": "insert_step", "after": "CallActivity_1", "type": "Persist", "name": "Persist Payload" }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Persist Messages",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/persist-messages",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.headers-properties.content-modifier",
+      "domain": "headers-and-properties",
+      "title": "Content Modifier, Headers, Exchange Properties & Camel Simple",
+      "summary": "Content Modifier (Enricher) modifies Message Headers, Exchange Properties, and the Message Body natively without scripting using constants, Camel Simple expressions, XPath, or header/property copies.",
+      "keywords": ["content modifier", "enricher", "header", "property", "exchange property", "simple", "xpath", "body"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::Enricher"
+      ],
+      "claims": [
+        {
+          "id": "hp-headers-vs-properties",
+          "statement": "Message Headers are propagated across outbound adapter calls (e.g., HTTP request headers), whereas Exchange Properties stay internal to the integration flow execution and are not sent over adapters.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Content Modifier documentation.",
+          "docRef": {
+            "title": "Define Content Modifier",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-content-modifier",
+            "section": "Message Header vs Exchange Property",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "hp-no-leading-digit",
+          "statement": "Header and exchange property names starting with a digit are refused by SAP's model check at deploy time.",
+          "status": "measured_behavior",
+          "basis": "Reported by tester and enforced in packages/core/src/iflow/validate.ts."
+        },
+        {
+          "id": "hp-header-size-limit",
+          "statement": "Keep sensitive or large intermediate values in Exchange Properties rather than Headers so they are not leaked to external HTTP/OData receivers or rejected by HTTP header size limits.",
+          "status": "recommendation",
+          "basis": "SAP CPI security and adapter interoperability best practice."
+        },
+        {
+          "id": "hp-deprecated-in-body",
+          "statement": "${in.body} is deprecated in favor of ${body} (SAP Note 3383659); Exchange Property names are case-sensitive, and Content Modifier does not evaluate equality/comparison expressions such as ${header.branch} == 'HR'.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Content Modifier & SAP Note 3383659."
+        },
+        {
+          "id": "hp-expression-256kb-limit",
+          "statement": "Content Modifier Message Body with Type 'Expression' has a 256 KB size limit; use Type 'Constant' for large static payloads or Groovy for dynamic payloads exceeding 256 KB.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Content Modifier."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "headerTable",
+          "requirement": "conditional",
+          "description": "Use iflow_edit 'headers' operation instead of raw headerTable XML.",
+          "validValues": ["constant", "expression", "xpath", "header", "property"]
+        },
+        {
+          "settingKey": "propertyTable",
+          "requirement": "conditional",
+          "description": "Use iflow_edit 'properties' operation instead of raw propertyTable XML.",
+          "validValues": ["constant", "expression", "xpath", "header", "property"]
+        }
+      ],
+      "limitations": [
+        "iflow_edit Content Modifier tables currently support constant, expression, xpath, header, and property sources (not global/local variables or number ranges)."
+      ],
+      "examples": [
+        {
+          "title": "Set an internal property and wrap payload in XML",
+          "scenario": "Store correlation ID in an exchange property and wrap ${in.body}.",
+          "iflowEditOps": [
+            {
+              "op": "insert_step",
+              "after": "StartEvent_2",
+              "type": "Content Modifier",
+              "name": "Prepare Request",
+              "properties": [{ "name": "correlationId", "type": "header", "value": "SAP_MplCorrelationId" }],
+              "settings": { "wrapContent": "<Wrapper>${in.body}</Wrapper>" }
+            }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define Content Modifier",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-content-modifier",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.processes.local-integration-process",
+      "domain": "local-integration-processes",
+      "title": "Local Integration Processes & Looping Process Calls",
+      "summary": "Local Integration Processes modularize reusable or looping subflows within the same iFlow via directCall, invoked by Process Call or Looping Process Call.",
+      "keywords": ["local integration process", "process call", "looping process call", "loop", "pagination", "directcall"],
+      "catalogKeys": [
+        "ctype::FlowElementVariant/cname::LocalIntegrationProcess",
+        "ctype::FlowstepVariant/cname::NonLoopingProcess",
+        "ctype::FlowstepVariant/cname::LoopingProcess"
+      ],
+      "claims": [
+        {
+          "id": "lip-quoted-loop-condition",
+          "statement": "In a Looping Process Call using Camel Simple (NonXML) conditions, compared values must be quoted (e.g., ${property.i} < '3'). Unquoted numbers like ${property.i} < 3 are refused by SAP's model check ('Invalid format of condition expression value').",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant (docs/KNOWN_LIMITATIONS.md) and checked in validate.ts."
+        },
+        {
+          "id": "lip-post-condition-eval",
+          "statement": "Looping Process Call evaluates its loop condition after each iteration; a condition ${property.i} < '3' runs 3 rounds.",
+          "status": "measured_behavior",
+          "basis": "Measured on deployed looping sample (docs/KNOWN_LIMITATIONS.md)."
+        },
+        {
+          "id": "lip-no-self-recursion",
+          "statement": "A Process Call or Looping Process Call cannot invoke the same process it resides in.",
+          "status": "documented_fact",
+          "basis": "Enforced in packages/core/src/iflow/batch.ts and SAP Designer.",
+          "docRef": {
+            "title": "Define Local Integration Process",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-local-integration-process",
+            "lastVerified": "2026-11-28"
+          }
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "processId",
+          "requirement": "required",
+          "description": "ID of an existing LocalIntegrationProcess (processType=directCall)."
+        },
+        {
+          "settingKey": "loopId",
+          "requirement": "conditional",
+          "description": "For LoopingProcess, references standardLoopCharacteristics with condition and loopMaximum.",
+          "commonMistake": "Using unquoted numeric literals in Camel Simple loop conditions."
+        }
+      ],
+      "limitations": [
+        "Cannot remove a Local Integration Process while a Process Call still references it.",
+        "A Local Integration Process cannot contain another Local Integration Process, End Message, Sender, or Receiver, and Aggregator is not supported inside it."
+      ],
+      "examples": [
+        {
+          "title": "Create and call a Local Integration Process",
+          "scenario": "Modularize OData pagination in a looping subprocess.",
+          "iflowEditOps": [
+            { "op": "add_local_process", "name": "Fetch Page" },
+            {
+              "op": "insert_step",
+              "after": "StartEvent_2",
+              "type": "Looping Process Call",
+              "process": "Fetch Page",
+              "loop": { "condition": "${property.hasMore} = 'true'", "max": 50 }
+            }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define Local Integration Process",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-local-integration-process",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.errors.exception-subprocess",
+      "domain": "exception-subprocess",
+      "title": "Exception Subprocess (Error End vs Message End)",
+      "summary": "An Exception Subprocess catches runtime exceptions inside an Integration Process or Local Integration Process, starting at Error Start and ending with either Error End (fails MPL) or End Message (replies to sender with HTTP 200 COMPLETED).",
+      "keywords": ["exception subprocess", "error start", "error end", "end message", "error handling", "mpl"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::ErrorEventSubProcessTemplate",
+        "ctype::FlowstepVariant/cname::ErrorStartEvent",
+        "ctype::FlowstepVariant/cname::ErrorEndEvent"
+      ],
+      "claims": [
+        {
+          "id": "exc-end-message-vs-error",
+          "statement": "Ending an Exception Subprocess with MessageEndEvent (end: 'message') returns the subprocess reply to the caller (HTTP 200) and marks the MPL as COMPLETED; ending with ErrorEndEvent marks the message as FAILED and propagates the error.",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant (docs/KNOWN_LIMITATIONS.md)."
+        },
+        {
+          "id": "exc-custom-status-recommendation",
+          "statement": "If you use MessageEndEvent to return a structured error JSON/XML payload to a synchronous caller, set a custom MPL status or log the CamelExceptionCaught property so failures are still visible in monitoring.",
+          "status": "recommendation",
+          "basis": "SAP CPI monitoring observability best practice."
+        },
+        {
+          "id": "exc-http-status-end-message",
+          "statement": "Ending an Exception Subprocess with Error End Event or Escalation End Event always returns HTTP 500 to synchronous callers; to return custom HTTP status codes (e.g., 400, 404, 412) and custom error payloads, use End Message (end: 'message') and set CamelHttpResponseCode.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Exception Subprocess & Community best practices."
+        },
+        {
+          "id": "exc-local-process-scope",
+          "statement": "Exceptions thrown inside a Local Integration Process are caught by that Local Integration Process's own Exception Subprocess first; if none exists, they bubble up to the calling Integration Process.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration process scoping rules."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "end",
+          "requirement": "required",
+          "description": "Choose 'error' (ErrorEndEvent) or 'message' (MessageEndEvent) in add_exception_subprocess.",
+          "validValues": ["error", "message"]
+        }
+      ],
+      "limitations": [
+        "At most one Exception Subprocess per Integration Process or Local Integration Process.",
+        "Steps inside an Exception Subprocess must have their adapters removed before remove_exception_subprocess.",
+        "Exception Subprocess cannot contain Router, Aggregator, Splitter, Start/End Event, Sender/Receiver, or Local Integration Process; duplicate-key Data Store Write exceptions roll back the DB transaction and cannot be caught by Exception Subprocess."
+      ],
+      "examples": [
+        {
+          "title": "Add an Exception Subprocess that returns a structured error reply",
+          "scenario": "Catch failures and reply with an error body.",
+          "iflowEditOps": [
+            { "op": "add_exception_subprocess", "name": "Handle Error", "end": "message" }
+          ]
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define Exception Subprocess",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-exception-subprocess",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.errors.retry-and-dlq",
+      "domain": "retry-and-error-handling",
+      "title": "Retry, Dead-Letter & Error Propagation Patterns",
+      "summary": "SAP CPI decouples asynchronous retries via JMS queues (with retry intervals and dead-letter handling) rather than blocking synchronous HTTP threads with long in-memory loops.",
+      "keywords": ["retry", "error handling", "jms", "dead letter", "asynchronous", "synchronous", "camelExceptionCaught"],
+      "catalogKeys": [],
+      "claims": [
+        {
+          "id": "retry-jms-decoupling",
+          "statement": "For reliable asynchronous delivery with automatic retries and backoff, persist messages to a JMS queue via the JMS Receiver adapter and process them in a separate iFlow with a JMS Sender adapter.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration decoupling and retry architecture guidelines.",
+          "docRef": {
+            "title": "Configure Asynchronous Messaging with Retry",
+            "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/configure-asynchronous-messaging-with-retry",
+            "lastVerified": "2026-11-28"
+          }
+        },
+        {
+          "id": "retry-avoid-sleep-groovy",
+          "statement": "Do not implement Thread.sleep() retry loops inside Groovy scripts; it ties up worker threads and risks HTTP/gateway timeouts.",
+          "status": "recommendation",
+          "basis": "SAP CPI runtime concurrency and stability best practice."
+        }
+      ],
+      "configRequirements": [],
+      "limitations": [
+        "Synchronous HTTP/OData callers should receive immediate error responses or HTTP 202 Accepted before queuing to JMS."
+      ],
+      "examples": [],
+      "docRefs": [
+        {
+          "title": "Configure Asynchronous Messaging with Retry",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/configure-asynchronous-messaging-with-retry",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    }
+  ]
+}

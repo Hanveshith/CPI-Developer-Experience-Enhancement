@@ -24,7 +24,7 @@ await build({
   legalComments: 'none',
   logLevel: 'warning',
 });
-for (const dir of ['catalog', 'rules']) {
+for (const dir of ['catalog', 'knowledge', 'rules']) {
   rmSync(join(pkg, dir), { recursive: true, force: true });
   mkdirSync(join(pkg, dir), { recursive: true });
   cpSync(join(core, dir), join(pkg, dir), { recursive: true });

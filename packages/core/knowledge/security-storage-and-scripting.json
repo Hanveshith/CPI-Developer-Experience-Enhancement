@@ -1,0 +1,208 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "entries": [
+    {
+      "id": "cpi.native-steps.storage-and-variables",
+      "domain": "native-steps",
+      "title": "Data Store Operations (Write, Get, Select, Delete) & Write Variables",
+      "summary": "Data Store steps persist message payloads and headers across iFlow runs (local to an iFlow or global). Write Variables stores scalar values (local or global) across executions.",
+      "keywords": ["data store", "datastore", "write", "get", "select", "delete", "variables", "write variables", "persistence"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::put",
+        "ctype::FlowstepVariant/cname::get",
+        "ctype::FlowstepVariant/cname::select",
+        "ctype::FlowstepVariant/cname::delete",
+        "ctype::FlowstepVariant/cname::Variables"
+      ],
+      "claims": [
+        {
+          "id": "ds-write-variables-table",
+          "statement": "Write Variables stores its variable definitions as unnamed table cells (name, data type, value type, value, local/global) in the 'variable' property.",
+          "status": "measured_behavior",
+          "basis": "Measured on SAP sample (docs/KNOWN_LIMITATIONS.md)."
+        },
+        {
+          "id": "ds-poll-over-datastore",
+          "statement": "Do not use Data Store polling as a replacement for JMS queues in high-throughput async retry scenarios; Data Store uses database polling.",
+          "status": "recommendation",
+          "basis": "SAP CPI scalability and database load best practice."
+        },
+        {
+          "id": "ds-retention-and-number-ranges",
+          "statement": "Data Stores persist full payloads (default 30 days, max 180 days), Variables persist scalar state/watermarks (up to 400 days), and Number Ranges generate unique sequential B2B/EDI identifiers via Content Modifier.",
+          "status": "documented_fact",
+          "basis": "SAP Help Portal: Data Storages & Manage Stores documentation."
+        },
+        {
+          "id": "ds-naming-and-select-limits",
+          "statement": "Data Store names are limited to 40 characters (no whitespace) and Entry IDs to 255 characters; Data Store Select only supports XML payloads (use Get for non-XML) and returns entries in non-deterministic order.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Data Store Operations."
+        },
+        {
+          "id": "ds-overwrite-concurrent-duplicate",
+          "statement": "Data Store Write with 'Overwrite Existing Message' enabled can still throw DuplicateEntryException under rare concurrent writes (SAP Note 2982524), which rolls back the DB transaction.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal & SAP Note 2982524."
+        }
+      ],
+      "configRequirements": [],
+      "limitations": [
+        "Tenant Variables cannot be created/updated via the CPI OData API (returns 403); they are written at runtime by Write Variables steps."
+      ],
+      "examples": [],
+      "docRefs": [
+        {
+          "title": "Define Data Store Operations & Write Variables",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-data-store-operations",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.security.crypto-and-performance",
+      "domain": "performance-and-security",
+      "title": "Security Elements (PKCS#7, PGP, XMLDSig, Simple Signer, Digest) & Performance",
+      "summary": "Native cryptographic steps handle payload encryption, decryption, digital signing, signature verification, and hashing using tenant Keystore/PGP keys without custom Java crypto code.",
+      "keywords": ["security", "encrypt", "decrypt", "signer", "verify", "pgp", "pkcs7", "xml signer", "simple signer", "digest", "keystore", "performance"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::SimpleSignMessage",
+        "ctype::FlowstepVariant/cname::SignMessage",
+        "ctype::FlowstepVariant/cname::VerifySign",
+        "ctype::FlowstepVariant/cname::Encrypt",
+        "ctype::FlowstepVariant/cname::Decrypt",
+        "ctype::FlowstepVariant/cname::PgpEncrypt",
+        "ctype::FlowstepVariant/cname::PgpDecrypt",
+        "ctype::FlowstepVariant/cname::XMLDigitalSignMessage",
+        "ctype::FlowstepVariant/cname::XMLDigitalVerifySign",
+        "ctype::FlowstepVariant/cname::MessageDigest"
+      ],
+      "claims": [
+        {
+          "id": "sec-private-key-alias-required",
+          "statement": "SimpleSignMessage and XMLDigitalSignMessage require a non-empty privateKeyAlias, otherwise deploy fails.",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant and enforced in packages/core/src/iflow/validate.ts (REQUIRED)."
+        },
+        {
+          "id": "sec-digest-requires-xml",
+          "statement": "Message Digest placed immediately after XML to JSON Converter is refused by Cloud Integration because Message Digest expects XML canonicalization.",
+          "status": "measured_behavior",
+          "basis": "Reported in docs/KNOWN_LIMITATIONS.md."
+        },
+        {
+          "id": "sec-no-hardcoded-creds",
+          "statement": "Never hardcode credentials, tokens, or private keys in Content Modifier or Groovy scripts; always reference Security Material (Keystore, User Credentials, OAuth2) via cpi_security_material.",
+          "status": "recommendation",
+          "basis": "SAP CPI security best practice and project engineering constraints."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "privateKeyAlias",
+          "requirement": "required",
+          "description": "Keystore alias of the private key used for signing."
+        }
+      ],
+      "limitations": [],
+      "examples": [],
+      "docRefs": [
+        {
+          "title": "Security Elements in Cloud Integration",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/security-elements",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "id": "cpi.scripting.groovy-and-javascript",
+      "domain": "groovy-best-practices",
+      "title": "Groovy Script (v1 / v2) & JavaScript Best Practices",
+      "summary": "Custom scripting in Groovy (2.4 in step 1.x, 4.0 in step 2.x) or JavaScript. Use only when native CPI steps (Content Modifier, Converters, Router, Filter, Splitter, XSLT/Message Mapping) cannot satisfy the requirement.",
+      "keywords": ["groovy", "script", "javascript", "v2", "groovy 4", "xmlslurper", "xmlparser", "jsonslurper", "messagelog", "scriptcollection"],
+      "catalogKeys": [
+        "ctype::FlowstepVariant/cname::GroovyScript",
+        "ctype::FlowstepVariant/cname::JavaScript"
+      ],
+      "claims": [
+        {
+          "id": "groovy-v2-path-and-imports",
+          "statement": "Groovy Script 2.x (Groovy 4.0.29) steps must reference scripts under 'script/v2/<name>.groovy' (unless using a Script Collection) and import com.sap.it.script.v2.api; XML classes live in groovy.xml.* (org.apache.groovy.xml.* does not exist at runtime).",
+          "status": "measured_behavior",
+          "basis": "Measured on BTP trial tenant (docs/KNOWN_LIMITATIONS.md) and enforced in batch.ts / validate.ts."
+        },
+        {
+          "id": "groovy-v1-runtime",
+          "statement": "Groovy Script 1.x runs Groovy 2.4.21 using com.sap.gateway.ip.core.customdev.util.Message.",
+          "status": "measured_behavior",
+          "basis": "Measured via script_run (docs/KNOWN_LIMITATIONS.md)."
+        },
+        {
+          "id": "groovy-native-first",
+          "statement": "Before writing Groovy, evaluate Content Modifier (headers/properties/body), Converters (JSON/XML/CSV/EDI), Filter/Router (XPath/Simple), Splitter/Gather, and XSLT/Message Mapping. Use Groovy only for complex JSON-to-JSON manipulation, custom crypto/HMAC, dynamic MPL attachments, or non-trivial stateful logic.",
+          "status": "recommendation",
+          "basis": "SAP CPI Design Guidelines and Native-First engineering policy."
+        },
+        {
+          "id": "groovy-stream-consumption",
+          "statement": "Avoid reading InputStream/Reader message bodies multiple times in Groovy without resetting; once consumed, the stream is empty for downstream steps. Convert to String once (message.getBody(String)) when multiple reads are required.",
+          "status": "recommendation",
+          "basis": "SAP Cloud Integration Groovy scripting best practices."
+        },
+        {
+          "id": "groovy-headers-vs-properties",
+          "statement": "Store temporary payloads, loop state, and large intermediate values in Exchange Properties (setProperty) rather than Message Headers (setHeader), because Headers are propagated to downstream HTTP/OData adapters and can cause header-size errors.",
+          "status": "recommendation",
+          "basis": "SAP CPI Design Guidelines: Headers vs. Exchange Properties."
+        },
+        {
+          "id": "groovy-version-mismatch-auto-upgrade",
+          "statement": "When a Groovy script resource version (1.x vs 2.x) differs from the Groovy step variant, Cloud Integration auto-upgrades or downgrades the step at runtime/deploy; keep scriptVariant and script path (script/ vs v2/) aligned.",
+          "status": "documented_fact",
+          "basis": "SAP Cloud Integration Help Portal: Define Script Step."
+        },
+        {
+          "id": "groovy-xxe-and-http-header-limits",
+          "statement": "Disable external entities on DocumentBuilderFactory/SAXParserFactory in Groovy to prevent XXE, and delete temporary headers before outbound HTTP/OData calls because receivers reject total headers exceeding 4-16 KB.",
+          "status": "recommendation",
+          "basis": "SAP Cloud Integration Help Portal: Groovy Security & HTTP Adapter Limits."
+        },
+        {
+          "id": "groovy-securestore-secret-handling",
+          "statement": "Never store credentials or tokens retrieved via SecureStoreService in Message Headers (or unnecessarily in Exchange Properties); apply them directly to the outbound call or clear them immediately.",
+          "status": "recommendation",
+          "basis": "SAP Cloud Integration Help Portal: SecureStoreService Best Practices."
+        }
+      ],
+      "configRequirements": [
+        {
+          "settingKey": "script",
+          "requirement": "required",
+          "description": "Script filename under script/ (or v2/<name>.groovy for GroovyScript 2.x; bare filename when scriptCollection is set).",
+          "commonMistake": "Using script/<name>.groovy instead of v2/<name>.groovy for GroovyScript 2.x."
+        }
+      ],
+      "limitations": [
+        "script_run executes a single script file only; shared script collection imports must be inlined during isolated script_run testing."
+      ],
+      "examples": [
+        {
+          "title": "Groovy 4 (v2) script skeleton",
+          "scenario": "Minimal Groovy Script 2.x using com.sap.it.script.v2.api.",
+          "snippet": {
+            "language": "groovy",
+            "code": "import com.sap.it.script.v2.api.Message\n\nMessage processData(Message message) {\n    def body = message.getBody(String)\n    message.setBody(body)\n    return message\n}"
+          }
+        }
+      ],
+      "docRefs": [
+        {
+          "title": "Define a Local Script Step & Groovy SDK",
+          "url": "https://help.sap.com/docs/cloud-integration/sap-cloud-integration/define-a-local-script-step",
+          "lastVerified": "2026-11-28"
+        }
+      ]
+    }
+  ]
+}

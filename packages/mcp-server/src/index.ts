@@ -13,6 +13,8 @@ import { registerScriptCollectionTools } from './tools/script-collections.js';
 import { registerParamTools } from './tools/params.js';
 import { registerRuntimeDataTools } from './tools/runtime-data.js';
 import { registerLoginTools } from './tools/login.js';
+import { registerKnowledgeTools } from './tools/knowledge.js';
+import { registerPreviewTools } from './tools/preview.js';
 import { context } from './context.js';
 import { rulesOf } from './versioning.js';
 import { textconvFile } from './textconv.js';
@@ -56,6 +58,8 @@ registerParamTools(server);
 registerRuntimeDataTools(server);
 registerTestTools(server);
 registerLoginTools(server);
+registerKnowledgeTools(server);
+registerPreviewTools(server);
 
 // The versioning rules in force (the project's own file, or the default), for the agent and for "what are our rules?"
 server.registerResource(
